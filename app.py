@@ -28,18 +28,16 @@ with st.sidebar:
         st.session_state.history = []
         st.rerun()
     st.subheader("Try these commands")
-    st.code(
-        "summary for Sarah Tancredi\nget appointments for Michael Chen", language=None
-    )
-    st.code(
-        f"book appointment for Alex Ray on {tomorrow} at City Clinic", language=None
-    )
-    st.code(
-        "enter note: Alex Ray, 2001-07-25, Follow-up requested\n"
-        "update note for Alex Ray: Visit completed\n"
+    st.caption("Copy one command at a time. You can combine lookups on separate lines.")
+    for example in (
+        "summary for Sarah Tancredi",
+        "get appointments for Michael Chen",
+        f"book appointment for Alex Ray on {tomorrow} at City Clinic",
+        "enter note: Alex Ray, 2001-07-25, Follow-up requested",
+        "update note for Alex Ray: Visit completed",
         "delete notes for Alex Ray",
-        language=None,
-    )
+    ):
+        st.code(example, language=None, wrap_lines=True)
     st.caption(
         "Use the full name. Delete requires a second confirmation. Type cancel to stop."
     )

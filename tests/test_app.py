@@ -94,11 +94,44 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("Deleted 2", self.ask("confirm delete"))
         self.assertIn("No matching", self.ask("summary for Alex Ray"))
 
+    def test_pasted_lookups(self):
+        self.ask(f"book appointment for Michael Chen on {self.day} at City Clinic")
+        result = self.ask(
+            "summary for Sarah Tancredi\r\n \r\n get appointments for Michael Chen"
+        )
+        self.assertIn("Routine follow-up requested", result)
+        self.assertIn(self.day + " at City Clinic", result)
+        self.assertLess(result.index("Sarah Tancredi"), result.index("Michael Chen"))
+
+    def test_pasted_writes_and_pending_tasks(self):
+        result = self.ask(
+            "update note for Sarah Tancredi: changed\ndelete notes for Sarah Tancredi"
+        )
+        self.assertIn("No changes made", result)
+        self.assertFalse(self.agent.state)
+        self.ask("delete notes for Sarah Tancredi")
+        self.assertIn(
+            "one reply", self.ask("confirm delete\nsummary for Sarah Tancredi")
+        )
+        self.ask("cancel")
+        self.assertIn(
+            "Routine follow-up requested", self.ask("summary for Sarah Tancredi")
+        )
+        self.ask("schedule an appointment")
+        self.ask("summary for Sarah Tancredi\nget appointments for Michael Chen")
+        self.assertEqual(self.agent.state["booking"], {})
+
     def test_streamlit_reruns(self):
         app = AppTest.from_file(
             str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=20
         ).run()
         self.assertFalse(app.exception)
+        self.assertTrue(all("\n" not in example.value for example in app.sidebar.code))
+        app.chat_input[0].set_value(
+            "summary for Sarah Tancredi\nget appointments for Michael Chen"
+        ).run()
+        self.assertIn("Routine follow-up requested", app.text[-1].value)
+        self.assertIn("No demo appointments found", app.text[-1].value)
         app.chat_input[0].set_value("schedule an appointment").run()
         for value in ("Asha Roy", self.day, "City Hospital"):
             app.chat_input[0].set_value(value).run()

@@ -14,6 +14,10 @@ from agents import (
 )
 from database import Workspace
 
+LOOKUP = re.compile(
+    r"(?:get\s+|show\s+|i need a )?(summary|notes|appointments)\s+for\s+(.+)",
+    re.IGNORECASE,
+)
 BOOKING = re.compile(
     r"(?:please )?(?:schedule|book)(?: an?)? appointment"
     r"(?: for (?P<name>.+?))?(?: on (?P<day>\S+))?(?: at (?P<facility>.+))?",
@@ -34,6 +38,9 @@ class Orchestrator:
         if not text or len(text) > 1000:
             return "Enter a command of 1 to 1,000 characters."
         try:
+            lines = [line.strip() for line in text.splitlines() if line.strip()]
+            if len(lines) > 1:
+                return self._lookups(lines)
             return self._route(text)
         except ValueError as error:
             return str(error)
@@ -41,6 +48,27 @@ class Orchestrator:
             return (
                 "The demo database is unavailable. Check your records before retrying."
             )
+
+    def _lookup(self, match):
+        category, name = match.groups()
+        if category.lower() == "appointments":
+            return self.scheduler.appointments(name)
+        return self.data.summary(name)
+
+    def _lookups(self, lines):
+        if self.state:
+            return "Finish the current task with one reply, or type cancel first."
+        # Never dispatch a pasted batch to the write or confirmation handlers.
+        results = []
+        for index, line in enumerate(lines, 1):
+            match = LOOKUP.fullmatch(line.rstrip("?").strip())
+            if not match:
+                return (
+                    "Only note summaries and appointment lookups can be combined. "
+                    "Send other commands one at a time. No changes made."
+                )
+            results.append(f"{index}. {line}\n{self._lookup(match)}")
+        return "\n\n".join(results)
 
     def _route(self, text):
         if text.casefold() == "cancel":
@@ -67,16 +95,9 @@ class Orchestrator:
             self.state["booking"] = fields
             return self.scheduler.process_booking_request(self.state)
 
-        match = re.fullmatch(
-            r"(?:get |show |i need a )?(summary|notes|appointments) for (.+)",
-            command,
-            re.IGNORECASE,
-        )
+        match = LOOKUP.fullmatch(command)
         if match:
-            category, name = match.groups()
-            if category.lower() == "appointments":
-                return self.scheduler.appointments(name)
-            return self.data.summary(name)
+            return self._lookup(match)
         match = re.fullmatch(r"enter (?:a new )?note:\s*(.+)", text, re.IGNORECASE)
         if match:
             return self.data.enter(match[1])
