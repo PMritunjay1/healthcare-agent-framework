@@ -1,105 +1,64 @@
-# AI-Powered Healthcare Automation Framework
+# Healthcare Agent Framework
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Python Version](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
+[Open the Streamlit demo](https://healthcare-agent-iiit.streamlit.app/)
 
-This project is a functional prototype of an LLM-based multi-agent system designed to automate administrative workflows in healthcare, based on the principles outlined in the research paper ["LLM-Based Framework for Administrative Task Automation in Healthcare"](https://ieeexplore.ieee.org/document/10527275).
+A Python teaching project for exploring health information, scheduling sample visits and managing fictional notes in one chat. It does not connect to a hospital, accept real bookings or diagnose conditions. Use invented details only.
 
-The framework uses a central Orchestrator to interpret natural language commands and delegate tasks to specialized agents, including retrieving patient data, automating EMR entries, and answering clinical questions. The system is built with a pluggable backend, allowing it to run on a 100% local, privacy-first model (Ollama) or a high-performance cloud API (OpenAI).
+## Try a complete workflow
 
-### Live Application Demo
+1. Choose **Study hypertension** to see a source-linked answer. Type `topics` to list the supported topics.
+2. Enter `summary for Sarah Tancredi` to inspect a fictional note.
+3. Enter `schedule an appointment`. Supply a fictional name, a future date in YYYY-MM-DD format and a fictional clinic. Type `cancel` to leave the flow.
+4. Use `get appointments for Alex Ray` with the name you entered. **Reset demo** clears the session and restores the samples.
 
-![Healthcare Agent Demo GIF](demo.gif)
-*(A demonstration of the Streamlit GUI, showing the conversational appointment booking and a query to the Clinical QA Agent.)*
+Note commands use the full fictional name. For example:
 
----
+```text
+enter note: Alex Ray, 2001-07-25, Follow-up requested
+update note for Alex Ray: Visit completed
+delete notes for Alex Ray
+```
 
-## Key Features
+Updates affect the latest note. Deletion requires a separate confirmation. The web app keeps one in-memory SQLite workspace per Streamlit session. A new connection can start a fresh workspace. The CLI instead uses a local demo.sqlite3 file.
 
-- **Multi-Agent Architecture:** An AI **Orchestrator** intelligently routes tasks to the appropriate specialized agent.
-- **Conversational AI:** The **SchedulingAgent** can engage in multi-turn dialogues to gather all necessary information (patient name, date, hospital) for booking an appointment.
-- **RAG for Q&A:** A **ClinicalQAAgent** uses Retrieval-Augmented Generation (RAG) with a FAISS vector store over the MedQA dataset to provide accurate, context-aware answers to complex medical questions.
-- **Database Integration:** All patient notes and appointments are stored persistently in a robust **SQLite** database, supporting full CRUD (Create, Read, Update, Delete) operations.
-- **Web Automation:** A **WebAgent** uses Selenium to autonomously interact with a mock Electronic Medical Record (EMR) system for automated data entry.
-- **Pluggable LLM Backend:** Easily switch between a secure, local **Ollama/Llama 3** model and a high-performance **OpenAI GPT-4o mini** API.
-- **User-Friendly GUI:** A clean and interactive web interface built with **Streamlit**.
+## How requests flow
 
----
+```mermaid
+flowchart LR
+  UI[Streamlit or CLI] --> R[Python orchestrator]
+  R --> N[Note handler]
+  R --> S[Booking state machine]
+  N --> D[(SQLite)]
+  S --> D
+  R --> Q[Study question handler]
+  Q --> T[Curated topic retrieval]
+  T --> A[Source summary]
+  T -. opt in .-> G[OpenAI explanation]
+  Q -. local research option .-> M[MiniLM and FAISS over MedQA]
+```
 
-## Tech Stack
+Explicit commands control writes. A language model cannot choose a database operation. The default study library matches topic names and aliases against seven summaries with [WHO fact sheet links](data/topics.json). It returns a fixed summary for a recognized topic and asks for clarification on ambiguous or unsupported topics. This small library cannot cover every question. Safety filters are limited and do not provide clinical triage.
 
-- **Backend:** Python
-- **AI / LLM Orchestration:** LangChain
-- **LLM Backends:** Ollama (Llama 3), OpenAI API (GPT-4o mini)
-- **GUI:** Streamlit
-- **Database:** SQLite
-- **Web Automation:** Selenium
-- **Embeddings & Vector Store:** Hugging Face Sentence-Transformers, FAISS
+## Run locally
 
----
+Use Python 3.12 or newer in a virtual environment. From the project root:
 
-## Local Setup and Installation
+```sh
+python -m venv .venv
+# Windows PowerShell: .\.venv\Scripts\Activate.ps1
+# macOS or Linux: source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m streamlit run app.py
+```
 
-### Prerequisites
+Run `python main.py` for the CLI or `python -m unittest discover -s tests -v` for workflow and Streamlit tests. The tests mock generation and require no paid calls.
 
-- Python 3.10+
-- [Git](https://git-scm.com/downloads)
-- (Optional but Recommended) An [Ollama](https://ollama.com/) installation for local model usage.
+## Optional research modes
 
-### Installation Steps
+- **Generated explanations.** Set `HEALTHCARE_GENERATE=1` and `OPENAI_API_KEY` in the process environment or the hosting secrets manager. Billing may apply. The prompt uses a matched library title, a preset focus and its source summary. Raw chat and records are excluded. Generated answers may contain mistakes. Provider failures fall back to the summary.
+- **MedQA retrieval.** For local experiments install `requirements-local.txt`, run `python download_medqa.py` and set `HEALTHCARE_MEDQA=1`. An unmatched study question can load the training split and MiniLM on demand. FAISS ranks normalized vectors by inner product. A qualifying match displays the example and its dataset answer. This is a separate retrieval experiment. No training or benchmark accuracy is implied. Check dataset terms and allow space for model and data downloads.
+- **Mock EMR.** The optional Selenium WebAgent targets the local HTML fixture only. The hosted app saves demo notes directly in its workspace. The legacy Ollama retrieval experiment in retrieval_system.py is separate from the hosted flow.
 
-1.  **Clone the repository:**
-    ```bash
-    git clone https://github.com/YourUsername/healthcare-agent-framework.git
-    cd healthcare-agent-framework
-    ```
+## Deployment
 
-2.  **Create and activate a virtual environment:**
-    ```bash
-    python -m venv venv
-    # On Windows
-    .\venv\Scripts\activate
-    # On macOS/Linux
-    source venv/bin/activate
-    ```
-
-3.  **Install the required packages:**
-    ```bash
-    pip install -r requirements.txt
-    ```
-
-4.  **Set up your API Key (if using OpenAI):**
-    - Create a file named `.env` in the root directory.
-    - Add your OpenAI API key to it:
-      ```
-      OPENAI_API_KEY="sk-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
-      ```
-
-5.  **(First Time Only) Download the MedQA Dataset:**
-    - Run the download script. This will download the dataset and create the local vector store cache. This process is slow and may take several minutes.
-    ```bash
-    python download_medqa.py
-    ```
-
-### Running the Application
-
-1.  **Ensure Ollama is running (if using the local model).**
-
-2.  **Run the Streamlit app:**
-    ```bash
-    streamlit run app.py
-    ```
-    Your browser will open with the application running locally.
-
----
-
-## GitHub Repository Description
-
-Now, for the repository itself on GitHub, you need a short, one-line description.
-
-**Description:**
-> An LLM-based multi-agent framework built with LangChain and Streamlit to automate administrative healthcare tasks like data retrieval, EMR entry, and appointment booking.
-
-**Topics/Keywords:**
-When you edit your repository details on GitHub, add these topics. They are crucial for making your project discoverable.
-`python`, `langchain`, `streamlit`, `llm`, `multi-agent-systems`, `rag`, `healthcare-ai`, `selenium`, `ollama`, `openai-api`, `sqlite`
+Streamlit Community Cloud uses branch `main`, entry point `app.py` and `requirements.txt`. No secrets, vector cache, downloaded dataset or browser driver are required to boot. An inactive deployment may need to wake before it responds.
