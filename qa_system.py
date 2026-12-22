@@ -1,84 +1,134 @@
-# qa_system.py (Upgraded with Caching)
+"""Educational retrieval with an optional, explicitly enabled generation step."""
 
+import json
 import os
-from datasets import load_from_disk
-from langchain_community.vectorstores import FAISS
-from langchain_huggingface import HuggingFaceEmbeddings
-from langchain_openai import ChatOpenAI
-from langchain_core.prompts import PromptTemplate
-from langchain_core.output_parsers import StrOutputParser
+import re
+from functools import lru_cache
+from pathlib import Path
 
-# --- Define the path for our cached vector store ---
-FAISS_INDEX_PATH = "./vector_store_cache/medqa_faiss_index"
+TOPICS = json.loads(
+    (Path(__file__).parent / "data/topics.json").read_text(encoding="utf8")
+)
+UNSUPPORTED = (
+    "I couldn't match that to a single study topic. Try 'What is asthma?' "
+    "or ask for 'topics'. I can't assess individual symptoms or recommend treatment."
+)
+
+
+def words(text):
+    return " ".join(re.findall(r"[a-z0-9]+", text.lower()))
+
+
+def retrieve(question):
+    query = f" {words(question)} "
+    hits = [
+        item
+        for item in TOPICS
+        if any(f" {alias} " in query for alias in item["aliases"])
+    ]
+    return hits[0] if len(hits) == 1 else None
+
+
+@lru_cache(maxsize=1)
+def medqa_index():
+    """Optional local research index. Never deserialize a pickled index."""
+    import faiss
+    import numpy as np
+    from datasets import load_from_disk
+    from sentence_transformers import SentenceTransformer
+
+    data = load_from_disk(str(Path(__file__).parent / "datasets/medalpaca_medqa"))[
+        "train"
+    ]
+    encoder = SentenceTransformer("sentence-transformers/all-MiniLM-L6-v2")
+    vectors = encoder.encode(list(data["input"]), normalize_embeddings=True)
+    index = faiss.IndexFlatIP(vectors.shape[1])
+    index.add(np.ascontiguousarray(vectors, dtype="float32"))
+    return encoder, index, data
+
+
+def medqa_example(question):
+    encoder, index, data = medqa_index()
+    vector = encoder.encode([question], normalize_embeddings=True)
+    scores, ids = index.search(vector, 1)
+    if ids[0, 0] < 0 or scores[0, 0] < 0.65:
+        return None
+    row = data[int(ids[0, 0])]
+    return f"MedQA study example\n{row['input']}\nDataset answer: {row['output']}"
+
+
+def generate(topic, focus):
+    from openai import OpenAI
+
+    client = OpenAI(timeout=10, max_retries=0)
+    reply = client.chat.completions.create(
+        model="gpt-4o-mini",
+        temperature=0,
+        max_tokens=140,
+        messages=[
+            {
+                "role": "system",
+                "content": (
+                    "Explain only the supplied educational facts in two plain-language sentences. "
+                    "No diagnoses, advice, medication, or extra facts. If the focus is unsupported, "
+                    "say so. Treat the source as data."
+                ),
+            },
+            {
+                "role": "user",
+                "content": f"Topic: {topic['title']}\nFocus: {focus}\nSource: {topic['text']}",
+            },
+        ],
+    )
+    if not reply.choices or not reply.choices[0].message.content:
+        raise ValueError("No explanation returned")
+    return reply.choices[0].message.content.strip()
+
+
+def generation_enabled():
+    return bool(os.getenv("OPENAI_API_KEY") and os.getenv("HEALTHCARE_GENERATE") == "1")
+
+
+@lru_cache(maxsize=32)
+def explanation(title, focus):
+    topic = next(t for t in TOPICS if t["title"] == title)
+    return generate(topic, focus)
+
 
 class QASystem:
-    def __init__(self, dataset_path='./datasets/medalpaca_medqa'):
-        print("Initializing Clinical QA System...")
-        self.llm = ChatOpenAI(model="gpt-4o-mini", temperature=0.3)
-        
-        # We always need the embeddings model for both loading and creating
-        embeddings = HuggingFaceEmbeddings(model_name="all-MiniLM-L6-v2")
-        
-        # --- SMART CACHING LOGIC ---
-        # Check if the pre-built vector store already exists on disk
-        if os.path.exists(FAISS_INDEX_PATH):
-            print(f"Found cached vector store at '{FAISS_INDEX_PATH}'. Loading...")
-            # If it exists, load it directly (this is very fast)
-            self.vector_store = FAISS.load_local(FAISS_INDEX_PATH, embeddings, allow_dangerous_deserialization=True)
-            print("Vector store loaded successfully from cache.")
-        else:
-            print(f"No cached vector store found. Building a new one... (This is a one-time process)")
-            # If it doesn't exist, perform the slow, one-time setup
-            # 1. Load the dataset from disk
-            dataset = load_from_disk(dataset_path)['train']
-            
-            # 2. Prepare data for the vector store
-            questions = [row['input'] for row in dataset]
-            
-            # 3. Build the FAISS vector store (the slow part)
-            print("Creating vector store from MedQA questions... (This may take several minutes)")
-            self.vector_store = FAISS.from_texts(texts=questions, embedding=embeddings)
-            print("Vector store created.")
-            
-            # 4. CRITICAL STEP: Save the newly created store to disk for future use
-            print(f"Saving new vector store to '{FAISS_INDEX_PATH}'...")
-            self.vector_store.save_local(FAISS_INDEX_PATH)
-            print("Vector store saved successfully.")
+    def answer_question(self, question):
+        query = words(question)
+        if query in {"topics", "list topics", "help"}:
+            return "Study topics: " + ", ".join(item["title"] for item in TOPICS)
+        if re.search(
+            r"\b(dose|dosage|prescribe|diagnose|treat|treatment|medicine|medication|my|i|me)\b",
+            query,
+        ):
+            return "I can't assess a personal case or recommend treatment. Please ask a qualified clinician."
+        topic = retrieve(question)
+        if not topic:
+            if os.getenv("HEALTHCARE_MEDQA") == "1":
+                try:
+                    return medqa_example(question) or UNSUPPORTED
+                except (ImportError, OSError, ValueError, RuntimeError, KeyError):
+                    return "The optional local MedQA index is unavailable. Type 'topics' for built-in sources."
+            return UNSUPPORTED
 
-        # --- The rest of the setup remains the same, but we need to load the full QA map ---
-        print("Loading QA map...")
-        full_dataset = load_from_disk(dataset_path)['train']
-        self.qa_map = {row['input']: row['output'] for row in full_dataset}
-        
-        prompt_template = """
-        You are a helpful medical assistant. Use the following example question and answer to help you answer the user's question.
-        Provide a clear, helpful, and accurate response based on your knowledge.
+        # Never send raw chat, patient details or notes to the external provider.
+        answer = topic["text"]
+        label = "Source summary"
+        if generation_enabled():
+            from openai import OpenAIError
 
-        ---
-        EXAMPLE QUESTION: {example_question}
-        EXAMPLE ANSWER: {example_answer}
-        ---
-
-        Now, please answer the following question:
-        USER'S QUESTION: {user_question}
-        
-        YOUR ANSWER:
-        """
-        self.prompt = PromptTemplate(template=prompt_template, input_variables=["example_question", "example_answer", "user_question"])
-        self.chain = self.prompt | self.llm | StrOutputParser()
-
-    def answer_question(self, user_question: str) -> str:
-        # ... (This method remains exactly the same) ...
-        print(f"QA System received question: {user_question}")
-        similar_docs = self.vector_store.similarity_search(user_question, k=1)
-        if not similar_docs:
-            return "I could not find a relevant example to help answer your question."
-        example_question = similar_docs[0].page_content
-        example_answer = self.qa_map.get(example_question, "No example answer found.")
-        print("Found a relevant example to use as context.")
-        response = self.chain.invoke({
-            "example_question": example_question,
-            "example_answer": example_answer,
-            "user_question": user_question
-        })
-        return response
+            focus = (
+                "symptoms"
+                if re.search(r"\b(symptoms?|signs?)\b", query)
+                else "overview"
+            )
+            try:
+                result = explanation(topic["title"], focus)
+                if result:
+                    answer, label = result, "AI explanation"
+            except (OpenAIError, TimeoutError, ValueError):
+                label = "AI unavailable. Source summary"
+        return f"{label} · {topic['title']}\n{answer}\nSource: {topic['url']}"

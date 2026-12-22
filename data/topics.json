@@ -1,0 +1,68 @@
+[
+  {
+    "title": "Hypertension",
+    "aliases": [
+      "hypertension",
+      "high blood pressure",
+      "high bp"
+    ],
+    "url": "https://www.who.int/news-room/fact-sheets/detail/hypertension",
+    "text": "Hypertension means blood pressure stays high. Many people feel no different, so symptoms alone cannot tell whether blood pressure is high. A blood pressure measurement is needed."
+  },
+  {
+    "title": "Diabetes",
+    "aliases": [
+      "diabetes",
+      "diabetes mellitus",
+      "type 2 diabetes",
+      "type 1 diabetes"
+    ],
+    "url": "https://www.who.int/news-room/fact-sheets/detail/diabetes",
+    "text": "Diabetes affects the way the body regulates blood glucose. The body may produce too little insulin or use it inefficiently. Possible symptoms include thirst, fatigue, frequent urination and blurred vision."
+  },
+  {
+    "title": "Asthma",
+    "aliases": [
+      "asthma"
+    ],
+    "url": "https://www.who.int/news-room/fact-sheets/detail/asthma",
+    "text": "In asthma, the airways can become inflamed and narrow. Coughing, wheezing, breathlessness or tightness in the chest can come and go."
+  },
+  {
+    "title": "Anaemia",
+    "aliases": [
+      "anaemia",
+      "anemia"
+    ],
+    "url": "https://www.who.int/news-room/fact-sheets/detail/anaemia",
+    "text": "With anaemia, the blood carries less oxygen than usual. Fatigue can occur. Iron deficiency is one possible cause, but infections and inherited conditions can also contribute."
+  },
+  {
+    "title": "Seasonal influenza",
+    "aliases": [
+      "influenza",
+      "flu",
+      "seasonal flu"
+    ],
+    "url": "https://www.who.int/news-room/fact-sheets/detail/influenza-(seasonal)",
+    "text": "Seasonal flu is a viral respiratory infection. It can start suddenly with fever, a cough, muscle aches, tiredness or a sore throat."
+  },
+  {
+    "title": "Dengue",
+    "aliases": [
+      "dengue",
+      "dengue fever"
+    ],
+    "url": "https://www.who.int/news-room/fact-sheets/detail/dengue-and-severe-dengue",
+    "text": "Dengue is a viral infection spread by mosquitoes. Some people have no symptoms. Others may have a fever, headache, body aches, nausea or a rash."
+  },
+  {
+    "title": "Tuberculosis",
+    "aliases": [
+      "tuberculosis",
+      "tb"
+    ],
+    "url": "https://www.who.int/news-room/fact-sheets/detail/tuberculosis",
+    "text": "Tuberculosis is a bacterial infection that commonly affects the lungs. It can spread through the air. Symptoms can develop slowly."
+  }
+]

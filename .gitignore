@@ -14,3 +14,10 @@ datasets/
 # Python cache
 __pycache__/
 *.pyc
+.venv/
+.streamlit/secrets.toml
+*.sqlite3
+.local/
+docs/
+
+.ruff_cache/
